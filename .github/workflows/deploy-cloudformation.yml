@@ -36,7 +36,7 @@ jobs:
         run: |
           aws cloudformation deploy \
             --stack-name $STACK_NAME \
-            --template-file $S3_KEY \
+            --template-file s3://$S3_BUCKET/$S3_KEY \
             --capabilities CAPABILITY_NAMED_IAM \
             --parameter-overrides \
               LambdaCodeS3Bucket=$S3_BUCKET \
