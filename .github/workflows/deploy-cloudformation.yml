@@ -40,5 +40,5 @@ jobs:
             --capabilities CAPABILITY_NAMED_IAM \
             --parameter-overrides \
               LambdaCodeS3Bucket=$S3_BUCKET \
-              IngestLambdaCodeS3Key=lambda/lambda_ingest_payload.zip \
-              OrchestratorCodeS3Key=lambda/orchestrator_payload.zip
+              IngestLambdaCodeS3Key=lambda_ingest_payload.zip \
+              OrchestratorCodeS3Key=orchestrator_payload.zip
