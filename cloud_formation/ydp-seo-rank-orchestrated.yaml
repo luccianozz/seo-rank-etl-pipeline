@@ -1,0 +1,255 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SEO Rank ETL Pipeline - Orchestrated Parallel Version (Lambda + S3 + Schedule)
+
+Parameters:
+  LambdaCodeS3Bucket:
+    Type: String
+    Description: S3 bucket where the zipped Lambda code is stored
+  IngestLambdaCodeS3Key:
+    Type: String
+    Description: The key to the zipped Lambda ingest code (lambda_ingest_payload.zip)
+  OrchestratorCodeS3Key:
+    Type: String
+    Description: The key to the zipped orchestrator code (orchestrator_payload.zip)
+
+Resources:
+
+  ## --- S3 Bucket ---
+  SeoDataBucketOrchestrated:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: ydp-seo-rank-data-bucket-orchestrated
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  ## --- Execution Role for Ingest Lambda ---
+  LambdaExecutionRoleOrchestrated:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: lambda-seo-exec-role-orchestrated
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: LambdaS3WritePolicyOrchestrated
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                Resource:
+                  - !Sub arn:aws:s3:::${SeoDataBucketOrchestrated}/*
+
+  ## --- Ingest Lambda ---
+  SeoIngestLambdaOrchestrated:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: seo-rank-ingest-orchestrated
+      Handler: lambda_function.lambda_handler
+      Role: !GetAtt LambdaExecutionRoleOrchestrated.Arn
+      Code:
+        S3Bucket: !Ref LambdaCodeS3Bucket
+        S3Key: !Ref IngestLambdaCodeS3Key
+      Runtime: python3.13
+      Timeout: 300
+      MemorySize: 256
+      Environment:
+        Variables:
+          S3_BUCKET: !Ref SeoDataBucketOrchestrated
+
+  ## --- Execution Role for Orchestrator Lambda ---
+  OrchestratorExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: seo-orchestrator-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: LambdaInvokeIngestLambda
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt SeoIngestLambdaOrchestrated.Arn
+
+  ## --- Orchestrator Lambda ---
+  SeoOrchestratorLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: seo-rank-orchestrator
+      Handler: orchestrator.lambda_handler
+      Role: !GetAtt OrchestratorExecutionRole.Arn
+      Code:
+        S3Bucket: !Ref LambdaCodeS3Bucket
+        S3Key: !Ref OrchestratorCodeS3Key
+      Runtime: python3.13
+      Timeout: 300
+      MemorySize: 128
+      Environment:
+        Variables:
+          TARGET_LAMBDA_NAME: !Ref SeoIngestLambdaOrchestrated
+          KEYWORDS_S3_BUCKET: ydp-seo-keyword-lake
+          KEYWORDS_S3_KEY: keywords.csv
+
+  ## --- Scheduled Rule (Triggers Orchestrator) ---
+  DailyEventRuleOrchestrated:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: daily-seo-orchestrator
+      ScheduleExpression: cron(0 9 * * ? *)
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt SeoOrchestratorLambda.Arn
+          Id: OrchestratorTarget
+
+  ## --- Allow EventBridge to invoke Orchestrator Lambda ---
+  OrchestratorInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SeoOrchestratorLambda
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt DailyEventRuleOrchestrated.Arn
+
+  GlueJobRoleV1:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: seo-glue-job-role-v1
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole
+      Policies:
+        - PolicyName: GlueJobS3AccessPolicyV1
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:ListBucket
+                  - s3:DeleteObject
+                Resource:
+                  - arn:aws:s3:::ydp-seo-rank-data-bucket-orchestrated
+                  - arn:aws:s3:::ydp-seo-rank-data-bucket-orchestrated/*
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                Resource:
+                  - arn:aws:s3:::ydp-seo-keyword-lake
+                  - arn:aws:s3:::ydp-seo-keyword-lake/*
+
+  ## --- Glue Spark Job ---
+  SeoGlueSparkJobV1:
+    Type: AWS::Glue::Job
+    Properties:
+      Name: seo-rank-glue-spark-job-v1
+      Role: !GetAtt GlueJobRoleV1.Arn
+      Command:
+        Name: glueetl
+        ScriptLocation: !Sub s3://${LambdaCodeS3Bucket}/ydp-seo-etl-raw-to-parquet.py
+        PythonVersion: '3'
+      DefaultArguments:
+        '--job-language': python
+        '--enable-spark-ui': 'true'
+        '--TempDir': s3://ydp-seo-rank-data-bucket-orchestrated/glue-temp/
+      GlueVersion: '4.0'
+      ExecutionProperty:
+        MaxConcurrentRuns: 1
+      MaxRetries: 0
+      Timeout: 10
+      NumberOfWorkers: 5
+      WorkerType: G.1X
+
+  ## --- Glue Crawler Role ---
+  GlueCrawlerRoleV1:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: seo-glue-crawler-role-v1
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole
+      Policies:
+        - PolicyName: GlueCrawlerS3AccessPolicyV1
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource:
+                  - arn:aws:s3:::ydp-seo-rank-data-bucket-orchestrated
+                  - arn:aws:s3:::ydp-seo-rank-data-bucket-orchestrated/*
+
+  ## --- Glue Crawler ---
+  SeoGlueCrawlerV1:
+    Type: AWS::Glue::Crawler
+    Properties:
+      Name: seo-rank-data-crawler-v1
+      Role: !GetAtt GlueCrawlerRoleV1.Arn
+      DatabaseName: seo_rank_data_db_v1
+      Targets:
+        S3Targets:
+          - Path: s3://ydp-seo-rank-data-bucket-orchestrated/processed/seo_rank_data/
+      SchemaChangePolicy:
+        UpdateBehavior: UPDATE_IN_DATABASE
+        DeleteBehavior: DEPRECATE_IN_DATABASE
+
+Outputs:
+  BucketName:
+    Description: S3 bucket used for orchestrated SEO rank data
+    Value: !Ref SeoDataBucketOrchestrated
+
+  IngestLambdaFunction:
+    Description: Orchestrated version of the ingest Lambda
+    Value: !Ref SeoIngestLambdaOrchestrated
+
+  OrchestratorFunction:
+    Description: Lambda function that orchestrates parameterized Lambda calls
+    Value: !Ref SeoOrchestratorLambda
+
+  GlueJobName:
+    Description: Name of the AWS Glue Spark job (v1, no conflict)
+    Value: !Ref SeoGlueSparkJobV1
+
+  GlueCrawlerName:
+    Description: Name of the Glue crawler (v1, no conflict)
+    Value: !Ref SeoGlueCrawlerV1
