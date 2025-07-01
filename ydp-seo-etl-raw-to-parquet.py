@@ -61,7 +61,6 @@ while True:
 if not input_files:
     print(f"[INFO] No valid files found for date={target_date} in s3://{bucket}/{base_prefix}")
     job.commit()
-    # Exit gracefully without logging as error
     sys.exit()
 
 # --- Read JSON files ---
@@ -111,10 +110,15 @@ df_final = df_final \
     .withColumn("gradeLevel_name", col("gradeLevel.name")) \
     .drop("gradeLevels", "gradeLevel")
 
-# --- Write to S3 as partitioned Parquet ---
-output_path = "s3://ydp-seo-rank-data-bucket-orchestrated/processed/seo_rank_data/"
+# dynamic partition overwrite
+spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
 
-df_final.write \
+# sanity check
+df_final_filtered = df_final.filter(col("date") == target_date)
+
+
+output_path = "s3://ydp-seo-rank-data-bucket-orchestrated/processed/seo_rank_data/"
+df_final_filtered.write \
     .mode("overwrite") \
     .partitionBy("date", "search_query", "sort_type", "client_type") \
     .parquet(output_path)
