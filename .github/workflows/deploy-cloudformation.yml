@@ -11,7 +11,8 @@ jobs:
 
     env:
       STACK_NAME: ydp-seo-rank-etl-pipeline-orchestrated
-      TEMPLATE_FILE: cloud_formation/ydp-seo-rank-orchestrated.yaml
+      TEMPLATE_FILE: ydp-seo-rank-orchestrated.yaml
+      LOCAL_FILE: cloud_formation/ydp-seo-rank-orchestrated.yaml
       S3_BUCKET: ydp-seo-keyword-lake
       S3_KEY: ydp-seo-rank-orchestrated.yaml
       AWS_REGION: us-east-2
@@ -29,7 +30,7 @@ jobs:
 
       - name: Upload CloudFormation template to S3
         run: |
-          aws s3 cp $TEMPLATE_FILE s3://$S3_BUCKET/$S3_KEY
+          aws s3 cp $LOCAL_FILE s3://$S3_BUCKET/$S3_KEY
 
       - name: Deploy or update CloudFormation stack
         run: |
