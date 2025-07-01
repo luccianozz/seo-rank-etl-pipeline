@@ -219,7 +219,7 @@ Resources:
                   - arn:aws:s3:::ydp-seo-rank-data-bucket-orchestrated
                   - arn:aws:s3:::ydp-seo-rank-data-bucket-orchestrated/*
 
-  ## --- Glue Crawler ---
+  ## --- Glue Crawler  ---
   SeoGlueCrawlerV1:
     Type: AWS::Glue::Crawler
     Properties:
