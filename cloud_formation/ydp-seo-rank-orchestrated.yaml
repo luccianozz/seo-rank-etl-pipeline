@@ -247,9 +247,9 @@ Outputs:
     Value: !Ref SeoOrchestratorLambda
 
   GlueJobName:
-    Description: Name of the AWS Glue Spark job (v1, no conflict)
+    Description: Name of the AWS Glue Spark job (v1)
     Value: !Ref SeoGlueSparkJobV1
 
   GlueCrawlerName:
-    Description: Name of the Glue crawler (v1, no conflict)
+    Description: Name of the Glue crawler (v1)
     Value: !Ref SeoGlueCrawlerV1
