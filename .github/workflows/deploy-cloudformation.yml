@@ -1,0 +1,43 @@
+name: Deploy CloudFormation Template
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    env:
+      STACK_NAME: ydp-seo-rank-etl-pipeline-orchestrated
+      TEMPLATE_FILE: cloud_formation/ydp-seo-rank-orchestrated.yaml
+      S3_BUCKET: ydp-seo-keyword-lake
+      S3_KEY: ydp-seo-rank-orchestrated.yaml
+      AWS_REGION: us-east-2
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload CloudFormation template to S3
+        run: |
+          aws s3 cp $TEMPLATE_FILE s3://$S3_BUCKET/$S3_KEY
+
+      - name: Deploy or update CloudFormation stack
+        run: |
+          aws cloudformation deploy \
+            --stack-name $STACK_NAME \
+            --template-file $S3_KEY \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --parameter-overrides \
+              LambdaCodeS3Bucket=$S3_BUCKET \
+              IngestLambdaCodeS3Key=lambda/lambda_ingest_payload.zip \
+              OrchestratorCodeS3Key=lambda/orchestrator_payload.zip
