@@ -26,9 +26,9 @@ Before deploying the stack, ensure the following files are uploaded to an existi
 
 | File | Description | Example S3 Key |
 |------|-------------|----------------|
-| `lambda_ingest_payload.zip` | Zipped code for the ingest Lambda | `lambda/lambda_ingest_payload.zip` |
-| `orchestrator_payload.zip` | Zipped code for the orchestrator Lambda | `lambda/orchestrator_payload.zip` |
-| `ydp-seo-etl-raw-to-parquet.py` | Glue job script to transform data | `glue-scripts/ydp-seo-etl-raw-to-parquet.py` |
+| `lambda_ingest_payload.zip` | Zipped code for the ingest Lambda | `lambda_ingest_payload.zip` |
+| `orchestrator_payload.zip` | Zipped code for the orchestrator Lambda | `orchestrator_payload.zip` |
+| `ydp-seo-etl-raw-to-parquet.py` | Glue job script to transform data | `ydp-seo-etl-raw-to-parquet.py` |
 | `keywords.csv` | Keyword input file used by the orchestrator | `keywords.csv` (in `ydp-seo-keyword-lake` bucket) |
 
 ---
@@ -56,3 +56,25 @@ aws cloudformation deploy \
     LambdaCodeS3Bucket=ydp-seo-keyword-lake \
     IngestLambdaCodeS3Key=lambda/lambda_ingest_payload.zip \
     OrchestratorCodeS3Key=lambda/orchestrator_payload.zip
+```
+___
+## Bonus: GitHub Actions Automation 🚀
+
+This project includes a GitHub Actions workflow to automatically deploy the CloudFormation template on every push to the `main` branch. The workflow:
+
+- Checks out the repo.
+- Configures AWS credentials using GitHub secrets.
+- Uploads the CloudFormation template to the S3 bucket.
+- Deploys (or updates) the stack using the AWS CLI.
+
+**Environment Variables Used:**
+- `STACK_NAME=ydp-seo-rank-etl-pipeline-orchestrated`
+- `TEMPLATE_FILE=ydp-seo-rank-orchestrated.yaml`
+- `LOCAL_FILE=cloud_formation/ydp-seo-rank-orchestrated.yaml`
+- `S3_BUCKET=ydp-seo-keyword-lake`
+- `S3_KEY=ydp-seo-rank-orchestrated.yaml`
+- `AWS_REGION=us-east-2`
+
+This enables continuous deployment of infrastructure with minimal manual effort.
+
+You’ll find the workflow in `.github/workflows/deploy_cloudformation.yml`.
